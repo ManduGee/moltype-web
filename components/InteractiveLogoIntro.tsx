@@ -1032,14 +1032,16 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
         }}>
           {/* 1. outline — 항상 보임, 완성 시 fadeout */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
+          {/* 배경이 투명한 윤곽선을 쓴다. 예전엔 검은 배경이 칠해진 logo-outline.png에
+              mix-blend-mode: screen을 걸어 검정을 지웠는데, Safari 17은 캔버스 위에서 이 블렌드를
+              제대로 처리하지 못해 검은 배경이 뜨개 캔버스를 그대로 덮었다(계산은 되는데 화면엔 안 보임). */}
           <img
-            src="/logo-outline.png"
+            src="/logo-outline-alpha.png"
             alt="MOLTYPE"
             draggable={false}
             style={{
               position:     "absolute", top: 0, left: 0,
               width: "100%", height: "100%",
-              mixBlendMode: "screen",
             }}
           />
 
