@@ -55,8 +55,6 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
 
   // ── 드로잉 상태 ───────────────────────────────────────────────────────────
   const isDrawing    = useRef(false);
-  // 그리기 경로의 단계별 횟수: 캔버스 mousedown → 그리는 중 mousemove → 로고 안쪽 판정 → 칸 채움
-  const dbgCount = useRef({ down: 0, move: 0, moveDrawing: 0, inside: 0, filled: 0 });
   const pendingX     = useRef<number | null>(null);
   const pendingY     = useRef<number | null>(null);
   const prevPt       = useRef({ x: 0, y: 0 });
@@ -286,7 +284,6 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
   const markFilled = useCallback((sx: number, sy: number) => {
     if (!maskReady.current || !maskPixels.current) return;
     dirtyRef.current = true;
-    dbgCount.current.filled++;
     const { x, y, w, h } = logoRect.current;
     const lx = sx - x, ly = sy - y;
     const r  = brushR.current;
@@ -608,7 +605,6 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
     document.body.style.overscrollBehavior = "none";
 
     const onMouseDown = (e: MouseEvent) => {
-      dbgCount.current.down++;
       if (completedRef.current) return;
       e.preventDefault();
       isDrawing.current = true;
@@ -619,11 +615,6 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
     const onMouseMove = (e: MouseEvent) => {
       e.preventDefault();
       const sx = e.clientX, sy = e.clientY;
-      dbgCount.current.move++;
-      if (isDrawing.current) {
-        dbgCount.current.moveDrawing++;
-        if (isInsideLogo(sx, sy)) dbgCount.current.inside++;
-      }
       setCursorPos({ x: sx, y: sy });
       setCursorInside(isInsideLogo(sx, sy));
 
@@ -940,75 +931,11 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
   const stitchCount = Math.round(fillRatio * 100);
   const brushDia    = brushVis * 2;
 
-  // ── 진단 모드 (?debug=1) — Safari 등 특정 브라우저에서 뜨개가 안 될 때 원인을 화면에 표시한다.
-  //    일반 방문자에게는 보이지 않는다. 마우스 이동마다 다시 렌더링하지 않도록 0.3초마다 ref를 읽는다.
-  const [debugOn, setDebugOn] = useState(false);
-  const [debugText, setDebugText] = useState("");
-  const lastEvtRef = useRef("-");
-  const errorsRef = useRef<string[]>([]);
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has("debug")) return;
-    setDebugOn(true);
-    const onAny = (e: MouseEvent | PointerEvent) => {
-      const t = e.target as HTMLElement;
-      const tag = t?.tagName?.toLowerCase() + (t?.id ? "#" + t.id : "");
-      lastEvtRef.current = `${e.type} @${tag} (${e.clientX},${e.clientY}) inside=${isInsideLogo(e.clientX, e.clientY)}`;
-    };
-    const onErr = (ev: ErrorEvent) => { errorsRef.current.push(ev.message); };
-    const onRej = (ev: PromiseRejectionEvent) => { errorsRef.current.push("promise: " + String(ev.reason)); };
-    ["mousedown", "mouseup", "pointerdown"].forEach((t) => window.addEventListener(t, onAny as EventListener, true));
-    window.addEventListener("error", onErr);
-    window.addEventListener("unhandledrejection", onRej);
-    const id = setInterval(() => {
-      const { x, y, w, h } = logoRect.current;
-      const mp = maskPixels.current;
-      // 로고 마스크 안에 실제로 '안쪽' 픽셀이 몇 개나 잡혔는지 표본 조사
-      let insideSamples = 0, samples = 0;
-      if (mp && w > 0 && h > 0) {
-        for (let yy = 0; yy < h; yy += 8) for (let xx = 0; xx < w; xx += 8) {
-          samples++;
-          const i = (yy * w + xx) * 4;
-          if (mp[i + 3] > 10 && mp[i] > 128) insideSamples++;
-        }
-      }
-      setDebugText([
-        navigator.userAgent.replace(/^.*\) /, ""),
-        `dpr=${window.devicePixelRatio} view=${window.innerWidth}x${window.innerHeight}`,
-        `logoRect x=${x} y=${y} w=${w} h=${h}`,
-        `maskReady=${maskReady.current} maskLen=${mp ? mp.length : 0} (기대값 ${w * h * 4})`,
-        `마스크 안쪽 표본 ${insideSamples}/${samples}`,
-        `패턴 로드 ${patsLoaded.current}/${LINE_SRCS.length}  tiled=${tiledPats.current.filter(Boolean).length}`,
-        `채운 칸 ${filledCells.current.size}/${totalCells.current}  drawing=${isDrawing.current}`,
-        `입력 횟수 — 캔버스누름 ${dbgCount.current.down} / 이동 ${dbgCount.current.move} / 그리는중이동 ${dbgCount.current.moveDrawing} / 안쪽판정 ${dbgCount.current.inside} / 채움호출 ${dbgCount.current.filled}`,
-        `마지막 입력: ${lastEvtRef.current}`,
-        `오류: ${errorsRef.current.slice(-3).join(" | ") || "없음"}`,
-      ].join("\n"));
-    }, 300);
-    return () => {
-      clearInterval(id);
-      ["mousedown", "mouseup", "pointerdown"].forEach((t) => window.removeEventListener(t, onAny as EventListener, true));
-      window.removeEventListener("error", onErr);
-      window.removeEventListener("unhandledrejection", onRej);
-    };
-  }, [isInsideLogo]);
-
   return (
     <div style={{
       position: "relative", width: "100%", height: "100vh", backgroundColor: "#000",
       overflow: "hidden", cursor: isComplete ? "auto" : "none",
     }}>
-
-      {debugOn && (
-        <pre style={{
-          position: "fixed", left: 12, top: HEADER_H + 12, zIndex: 20000,
-          margin: 0, padding: "10px 12px", maxWidth: "46vw",
-          background: "rgba(0,0,0,0.85)", color: "#7CFFB2",
-          border: "1px solid rgba(124,255,178,0.5)", borderRadius: 4,
-          font: "11px/1.5 Menlo, monospace", whiteSpace: "pre-wrap", pointerEvents: "none",
-        }}>
-          {"[MOLTYPE 진단 모드]\n" + debugText}
-        </pre>
-      )}
 
       {/* ── Drawing canvas ──────────────────────────────────────────────── */}
       <canvas
