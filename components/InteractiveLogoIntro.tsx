@@ -55,6 +55,8 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
 
   // ── 드로잉 상태 ───────────────────────────────────────────────────────────
   const isDrawing    = useRef(false);
+  // 그리기 경로의 단계별 횟수: 캔버스 mousedown → 그리는 중 mousemove → 로고 안쪽 판정 → 칸 채움
+  const dbgCount = useRef({ down: 0, move: 0, moveDrawing: 0, inside: 0, filled: 0 });
   const pendingX     = useRef<number | null>(null);
   const pendingY     = useRef<number | null>(null);
   const prevPt       = useRef({ x: 0, y: 0 });
@@ -284,6 +286,7 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
   const markFilled = useCallback((sx: number, sy: number) => {
     if (!maskReady.current || !maskPixels.current) return;
     dirtyRef.current = true;
+    dbgCount.current.filled++;
     const { x, y, w, h } = logoRect.current;
     const lx = sx - x, ly = sy - y;
     const r  = brushR.current;
@@ -605,6 +608,7 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
     document.body.style.overscrollBehavior = "none";
 
     const onMouseDown = (e: MouseEvent) => {
+      dbgCount.current.down++;
       if (completedRef.current) return;
       e.preventDefault();
       isDrawing.current = true;
@@ -615,6 +619,11 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
     const onMouseMove = (e: MouseEvent) => {
       e.preventDefault();
       const sx = e.clientX, sy = e.clientY;
+      dbgCount.current.move++;
+      if (isDrawing.current) {
+        dbgCount.current.moveDrawing++;
+        if (isInsideLogo(sx, sy)) dbgCount.current.inside++;
+      }
       setCursorPos({ x: sx, y: sy });
       setCursorInside(isInsideLogo(sx, sy));
 
@@ -970,6 +979,7 @@ export default function InteractiveLogoIntro({ startCompleted = false }: { start
         `마스크 안쪽 표본 ${insideSamples}/${samples}`,
         `패턴 로드 ${patsLoaded.current}/${LINE_SRCS.length}  tiled=${tiledPats.current.filter(Boolean).length}`,
         `채운 칸 ${filledCells.current.size}/${totalCells.current}  drawing=${isDrawing.current}`,
+        `입력 횟수 — 캔버스누름 ${dbgCount.current.down} / 이동 ${dbgCount.current.move} / 그리는중이동 ${dbgCount.current.moveDrawing} / 안쪽판정 ${dbgCount.current.inside} / 채움호출 ${dbgCount.current.filled}`,
         `마지막 입력: ${lastEvtRef.current}`,
         `오류: ${errorsRef.current.slice(-3).join(" | ") || "없음"}`,
       ].join("\n"));
